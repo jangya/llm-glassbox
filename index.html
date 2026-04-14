@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glass Box — Inside the Machine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f5f4f0;
+    --surface:   #ffffff;
+    --surface2:  #f0ede8;
+    --border:    #e2ddd8;
+    --border2:   #ccc8c2;
+    --text1:     #1a1816;
+    --text2:     #5a5650;
+    --text3:     #9a9490;
+    --mono:      'JetBrains Mono', monospace;
+    --sans:      'DM Sans', sans-serif;
+    --serif:     'Lora', Georgia, serif;
+    --radius-md: 8px;
+    --radius-lg: 14px;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text1);
+    min-height: 100vh;
+    padding: 40px 20px 80px;
+  }
+
+  .wrap { max-width: 720px; margin: 0 auto; }
+
+  /* Header */
+  .header { text-align: center; margin-bottom: 36px; }
+  .eyebrow { font-size: 10px; letter-spacing: 4px; color: var(--text3); text-transform: uppercase; margin-bottom: 8px; }
+  .title { font-family: var(--serif); font-size: 30px; font-weight: 600; color: var(--text1); margin-bottom: 8px; line-height: 1.2; }
+  .subtitle { font-size: 13px; color: var(--text2); line-height: 1.6; }
+
+  /* Prompt bar */
+  .prompt-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .prompt-label { font-size: 10px; letter-spacing: 3px; color: var(--text3); text-transform: uppercase; margin-bottom: 5px; }
+  .prompt-text { font-family: var(--mono); font-size: 15px; color: var(--text1); }
+
+  /* Buttons */
+  .btn-go {
+    padding: 10px 26px;
+    border-radius: var(--radius-md);
+    border: none;
+    background: #1D9E75;
+    color: white;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .btn-go:hover { background: #168a64; }
+  .btn-go:active { transform: scale(0.98); }
+  .btn-reset {
+    padding: 8px 18px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border2);
+    background: transparent;
+    color: var(--text2);
+    font-family: var(--sans);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .btn-reset:hover { background: var(--surface2); }
+
+  /* Layer cards */
+  .layer-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    margin-bottom: 12px;
+    overflow: hidden;
+    transition: border-color 0.3s, box-shadow 0.3s;
+    opacity: 0.35;
+  }
+  .layer-card.unlocked { opacity: 1; }
+  .layer-card.active {
+    border-width: 2px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+    opacity: 1;
+  }
+  .layer-card.done { opacity: 1; border-color: var(--border); }
+
+  .layer-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+  }
+  .layer-num {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text3);
+    flex-shrink: 0;
+    transition: all 0.3s;
+  }
+  .layer-card.active .layer-num { border-color: var(--accent); color: var(--accent); }
+  .layer-card.done .layer-num { border-color: #1D9E75; color: #1D9E75; }
+
+  .layer-title { font-size: 15px; font-weight: 600; color: var(--text1); }
+  .layer-sub   { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+  .progress-bar {
+    margin-left: auto;
+    width: 80px; height: 3px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .progress-fill {
+    height: 100%; width: 0%;
+    border-radius: 2px;
+    transition: width 0.1s linear;
+    background: var(--accent);
+  }
+
+  .layer-body {
+    padding: 0 18px 18px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Insight box */
+  .insight {
+    border-left: 3px solid var(--accent);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background: var(--surface2);
+    padding: 11px 14px;
+    margin: 14px 0;
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.7;
+  }
+  .insight strong { color: var(--text1); }
+
+  /* Token pills */
+  .token-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
+  .tok {
+    display: inline-block;
+    padding: 7px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text3);
+    background: var(--surface2);
+    transition: all 0.35s ease;
+  }
+  .tok .tid { display: block; font-size: 9px; text-align: center; opacity: 0.6; margin-top: 2px; }
+  .tok.lit { border-color: #1D9E75; background: #e6f7f1; color: #0e7a5a; }
+
+  /* Embedding */
+  .vec-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 8px; font-size: 12px;
+    opacity: 0.12; transition: opacity 0.4s;
+  }
+  .vec-row.lit { opacity: 1; }
+  .vec-label { width: 48px; text-align: right; font-family: var(--mono); color: var(--text2); }
+  .vec-arrow { color: var(--text3); font-size: 12px; }
+  .vn {
+    padding: 3px 8px; border-radius: 5px;
+    font-family: var(--mono); font-size: 11px;
+  }
+  .vn.pos { background: #deeffe; color: #185FA5; border: 1px solid #b5d4f4; }
+  .vn.neg { background: #fde8e1; color: #993C1D; border: 1px solid #f5c4b3; }
+  .vec-more { font-size: 11px; color: var(--text3); }
+
+  /* Attention */
+  .attn-tokens { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .attn-chip {
+    padding: 5px 13px; border-radius: 99px;
+    background: var(--surface2); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px; color: var(--text2);
+  }
+  .attn-section-label { font-size: 10px; letter-spacing: 2px; color: var(--text3); text-transform: uppercase; margin-bottom: 10px; }
+  .attn-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 9px; opacity: 0.08; transition: opacity 0.4s;
+  }
+  .attn-row.lit { opacity: 1; }
+  .attn-from, .attn-to { width: 36px; font-family: var(--mono); font-size: 12px; color: var(--text2); }
+  .attn-from { text-align: right; }
+  .attn-track { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .attn-fill { height: 100%; border-radius: 3px; width: 0%; transition: width 0.7s cubic-bezier(.34,1.1,.64,1); background: linear-gradient(90deg,#993556,#534AB7); }
+  .attn-weight { width: 32px; font-family: var(--mono); font-size: 11px; color: var(--text3); }
+
+  /* Decode */
+  .prob-section-label { font-size: 10px; letter-spacing: 2px; color: var(--text3); text-transform: uppercase; margin-bottom: 10px; }
+  .prob-row { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+  .prob-word { width: 100px; text-align: right; font-family: var(--mono); font-size: 12px; color: var(--text2); }
+  .prob-word.win { color: #854F0B; font-weight: 600; }
+  .prob-track {
+    flex: 1; height: 20px;
+    background: var(--surface2); border-radius: 4px;
+    overflow: hidden; border: 1px solid var(--border);
+  }
+  .prob-fill {
+    height: 100%; border-radius: 4px; width: 0%;
+    transition: width 0.8s cubic-bezier(.34,1.2,.64,1);
+    display: flex; align-items: center; justify-content: flex-end; padding-right: 7px;
+  }
+  .prob-fill.win { background: linear-gradient(90deg,#EF9F27,#FAC775); }
+  .prob-fill.lose { background: var(--border); }
+  .prob-pct { font-size: 11px; color: var(--text3); width: 32px; }
+  .winner-badge {
+    display: none; margin-top: 12px;
+    padding: 9px 14px; border-radius: var(--radius-md);
+    background: #fef3e2; border: 1px solid #EF9F27;
+    font-size: 13px; color: #633806;
+  }
+
+  /* Output */
+  .output-words { padding: 6px 0; line-height: 2.1; }
+  .ow { font-family: var(--serif); font-size: 15px; margin-right: 3px; color: transparent; transition: color 0.2s; }
+  .ow.lit { color: var(--text1); }
+  .cursor { animation: blink 0.75s step-end infinite; color: #534AB7; }
+  .output-footer { display: none; margin-top: 10px; font-size: 11px; color: var(--text3); font-family: var(--mono); }
+
+  /* Final callout */
+  .final-callout {
+    display: none; margin-top: 16px;
+    padding: 18px 20px; border-radius: var(--radius-lg);
+    background: #eeedfe; border: 1px solid #afa9ec;
+  }
+  .final-label { font-size: 10px; letter-spacing: 3px; color: #534AB7; text-transform: uppercase; margin-bottom: 7px; }
+  .final-text { font-size: 14px; color: #26215C; line-height: 1.8; }
+  .final-text strong { color: #1a1858; }
+
+  /* Idle hint */
+  .idle-hint { text-align: center; padding: 48px 0; color: var(--text3); font-size: 13px; }
+  .idle-arrow { font-size: 28px; margin-bottom: 10px; }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+  .fadein { animation: fadeUp 0.35s ease forwards; }
+
+  /* Done check */
+  .check { color: #1D9E75; font-size: 14px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="eyebrow">Glass Box</div>
+    <h1 class="title">Inside the machine</h1>
+    <p class="subtitle">Watch what happens between your prompt and the answer — layer by layer.</p>
+  </div>
+
+  <!-- Prompt bar -->
+  <div class="prompt-bar">
+    <div>
+      <div class="prompt-label">Prompt</div>
+      <div class="prompt-text">Why is the sky blue?</div>
+    </div>
+    <div id="btn-area">
+      <button class="btn-go" id="runBtn" onclick="startViz()">Process →</button>
+    </div>
+  </div>
+
+  <!-- Idle hint -->
+  <div class="idle-hint" id="idle-hint">
+    <div class="idle-arrow">↑</div>
+    Hit Process to watch the layers unfold
+  </div>
+
+  <!-- Layers -->
+  <div id="layers-wrap" style="display:none;">
+
+    <!-- Layer 0: Tokenization -->
+    <div class="layer-card unlocked" id="card-0" style="--accent:#1D9E75;">
+      <div class="layer-header">
+        <div class="layer-num" id="num-0">01</div>
+        <div>
+          <div class="layer-title">Tokenization</div>
+          <div class="layer-sub">Splitting language into atomic units</div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="pf-0" style="background:#1D9E75;"></div></div>
+      </div>
+      <div class="layer-body">
+        <div class="insight" style="border-left-color:#1D9E75;">
+          The model doesn't read words — it reads <strong>tokens</strong>. A token is roughly 3–4 characters. Common words are 1 token; rare words may split into 2–3. This is the very first transformation your text goes through.
+        </div>
+        <div class="token-row" id="tok-container"></div>
+        <div id="tok-note" style="display:none;margin-top:10px;font-size:12px;color:#0F6E56;">
+          6 tokens identified. Each gets a numeric ID — the model only ever sees numbers, never letters.
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 1: Embedding -->
+    <div class="layer-card" id="card-1" style="--accent:#185FA5;">
+      <div class="layer-header">
+        <div class="layer-num" id="num-1">02</div>
+        <div>
+          <div class="layer-title">Embedding</div>
+          <div class="layer-sub">Words become coordinates in meaning-space</div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="pf-1" style="background:#185FA5;"></div></div>
+      </div>
+      <div class="layer-body">
+        <div class="insight" style="border-left-color:#185FA5;">
+          Each token is mapped to a list of ~1024 numbers — a <strong>vector</strong>. These aren't random: similar concepts cluster nearby in this space. "Sky" and "cloud" are closer together than "sky" and "table". Think of it as GPS coordinates for meaning.
+        </div>
+        <div id="emb-container"></div>
+      </div>
+    </div>
+
+    <!-- Layer 2: Attention -->
+    <div class="layer-card" id="card-2" style="--accent:#993556;">
+      <div class="layer-header">
+        <div class="layer-num" id="num-2">03</div>
+        <div>
+          <div class="layer-title">Attention</div>
+          <div class="layer-sub">Which words need to pay attention to which?</div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="pf-2" style="background:#993556;"></div></div>
+      </div>
+      <div class="layer-body">
+        <div class="insight" style="border-left-color:#993556;">
+          This is the <strong>core breakthrough</strong> of modern AI (the "Transformer"). Every token scores every other token — how relevant are you to understanding me? High-weight pairs carry meaning forward. Here, "sky" and "blue" lock onto each other — they're the answer.
+        </div>
+        <div class="attn-tokens" id="attn-tokens"></div>
+        <div class="attn-section-label">Attention weights</div>
+        <div id="attn-container"></div>
+      </div>
+    </div>
+
+    <!-- Layer 3: Decoding -->
+    <div class="layer-card" id="card-3" style="--accent:#854F0B;">
+      <div class="layer-header">
+        <div class="layer-num" id="num-3">04</div>
+        <div>
+          <div class="layer-title">Decoding</div>
+          <div class="layer-sub">Predicting the most probable next token</div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="pf-3" style="background:#854F0B;"></div></div>
+      </div>
+      <div class="layer-body">
+        <div class="insight" style="border-left-color:#854F0B;">
+          Feed-forward layers crunch the attended context and output a <strong>probability score over every word in the vocabulary</strong> (~50,000 words). The highest scorer wins. This is the entire "decision" — pure statistics, no reasoning happening here.
+        </div>
+        <div class="prob-section-label">Next token candidates</div>
+        <div id="decode-container"></div>
+        <div class="winner-badge" id="winner-badge">
+          ✓ Selected: <strong>"Rayleigh"</strong> — the process now repeats for every subsequent token
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 4: Output -->
+    <div class="layer-card" id="card-4" style="--accent:#534AB7;">
+      <div class="layer-header">
+        <div class="layer-num" id="num-4">05</div>
+        <div>
+          <div class="layer-title">Output</div>
+          <div class="layer-sub">The answer assembles, one token at a time</div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="pf-4" style="background:#534AB7;"></div></div>
+      </div>
+      <div class="layer-body">
+        <div class="insight" style="border-left-color:#534AB7;">
+          The model didn't "think up" this answer — it predicted it, token by token, each one feeding back as new context for the next. Layers 2–4 repeat silently for every single word you see appear below.
+        </div>
+        <div class="output-words" id="output-container"></div>
+        <div class="output-footer" id="output-footer">35 tokens · 5 layer types · 0 moments of understanding</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Final callout -->
+  <div class="final-callout" id="final-callout">
+    <div class="final-label">The takeaway</div>
+    <p class="final-text">Not one layer "knows" anything. Not one layer "thinks". What you just watched is <strong>pattern compression running in reverse</strong> — statistical structure learned from billions of sentences, replayed forward as your answer.</p>
+  </div>
+
+</div>
+
+<script>
+const TOKENS  = ["Why","is","the","sky","blue","?"];
+const VECTORS = [
+  {t:"Why",  v:[0.82,-0.31,0.54]},
+  {t:"is",   v:[0.11, 0.72,-0.23]},
+  {t:"the",  v:[0.05, 0.91, 0.02]},
+  {t:"sky",  v:[0.67, 0.44,-0.71]},
+  {t:"blue", v:[0.55,-0.88, 0.33]},
+  {t:"?",    v:[0.99, 0.12,-0.44]},
+];
+const ATTN = [
+  {from:"sky", to:"blue", w:0.91},
+  {from:"blue",to:"sky",  w:0.85},
+  {from:"Why", to:"sky",  w:0.78},
+  {from:"Why", to:"blue", w:0.72},
+  {from:"is",  to:"Why",  w:0.44},
+];
+const PROBS = [
+  {word:"Rayleigh",   pct:74, win:true},
+  {word:"wavelength", pct:13, win:false},
+  {word:"light",      pct:8,  win:false},
+  {word:"scatter",    pct:5,  win:false},
+];
+const OUTPUT_TEXT = "The sky appears blue because of a phenomenon called Rayleigh scattering — shorter blue wavelengths of sunlight scatter more easily through the atmosphere than longer red ones, flooding your field of vision with blue light.";
+const OUTPUT = OUTPUT_TEXT.split(" ");
+const LAYER_DUR = 7500;
+const TOTAL = 5 * LAYER_DUR;
+
+let raf, startT, running = false;
+
+function build() {
+  // Tokens
+  const tc = document.getElementById("tok-container");
+  tc.innerHTML = TOKENS.map((t,i) =>
+    `<span class="tok" id="tp-${i}">${t}<span class="tid">#${i}</span></span>`
+  ).join("");
+
+  // Embeddings
+  const ec = document.getElementById("emb-container");
+  ec.innerHTML = VECTORS.map((v,i) => {
+    const nums = v.v.map(n =>
+      `<span class="vn ${n>0?'pos':'neg'}">${n.toFixed(2)}</span>`
+    ).join("");
+    return `<div class="vec-row" id="vr-${i}">
+      <span class="vec-label">${v.t}</span>
+      <span class="vec-arrow">→</span>
+      ${nums}
+      <span class="vec-more">…+1021</span>
+    </div>`;
+  }).join("");
+
+  // Attn tokens
+  const at = document.getElementById("attn-tokens");
+  at.innerHTML = TOKENS.map(t =>
+    `<span class="attn-chip">${t}</span>`
+  ).join("");
+
+  // Attn bars
+  const ac = document.getElementById("attn-container");
+  ac.innerHTML = ATTN.map((a,i) =>
+    `<div class="attn-row" id="ar-${i}">
+      <span class="attn-from">${a.from}</span>
+      <span style="font-size:11px;color:#ccc;">→</span>
+      <div class="attn-track"><div class="attn-fill" id="af-${i}"></div></div>
+      <span class="attn-to">${a.to}</span>
+      <span class="attn-weight" id="aw-${i}"></span>
+    </div>`
+  ).join("");
+
+  // Prob bars
+  const dc = document.getElementById("decode-container");
+  dc.innerHTML = PROBS.map((p,i) =>
+    `<div class="prob-row">
+      <span class="prob-word ${p.win?'win':''}">${p.word}</span>
+      <div class="prob-track">
+        <div class="prob-fill ${p.win?'win':'lose'}" id="pb-${i}">
+          ${p.win?`<span style="font-size:10px;color:#4A1B0C;font-weight:600;">${p.pct}%</span>`:''}
+        </div>
+      </div>
+      <span class="prob-pct">${p.win?'':p.pct+'%'}</span>
+    </div>`
+  ).join("");
+
+  // Output words
+  const oc = document.getElementById("output-container");
+  oc.innerHTML = OUTPUT.map((w,i) =>
+    `<span class="ow" id="ow-${i}">${w}</span>`
+  ).join("");
+}
+
+function startViz() {
+  if (running) return;
+  running = true;
+  document.getElementById("idle-hint").style.display = "none";
+  document.getElementById("runBtn").style.display = "none";
+  document.getElementById("layers-wrap").style.display = "block";
+  build();
+  startT = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  const elapsed = now - startT;
+  const total   = Math.min(elapsed / TOTAL, 1);
+  const layerF  = total * 5;
+  const li      = Math.min(Math.floor(layerF), 4);
+  const lp      = li < 5 ? (layerF % 1) : 1;
+
+  const accents = ["#1D9E75","#185FA5","#993556","#854F0B","#534AB7"];
+
+  for (let i = 0; i < 5; i++) {
+    const card = document.getElementById("card-"+i);
+    const pf   = document.getElementById("pf-"+i);
+    const num  = document.getElementById("num-"+i);
+    if (i < li) {
+      card.classList.remove("active");
+      card.classList.add("done","unlocked");
+      card.style.borderColor = "#d0d0d0";
+      pf.style.width = "100%";
+      num.innerHTML = "✓";
+      num.style.borderColor = accents[i];
+      num.style.color = accents[i];
+    } else if (i === li) {
+      card.classList.add("active","unlocked");
+      pf.style.width = (lp * 100).toFixed(1) + "%";
+    }
+  }
+
+  // Layer 0 — tokens
+  const tokCount = li === 0 ? Math.ceil(lp * TOKENS.length) : (li > 0 ? TOKENS.length : 0);
+  TOKENS.forEach((_,i) => {
+    if (i < tokCount) document.getElementById("tp-"+i)?.classList.add("lit");
+  });
+  if (li > 0) document.getElementById("tok-note").style.display = "block";
+
+  // Layer 1 — embeddings
+  if (li >= 1) {
+    const count = li === 1 ? Math.ceil(lp * VECTORS.length) : VECTORS.length;
+    VECTORS.forEach((_,i) => { if (i < count) document.getElementById("vr-"+i)?.classList.add("lit"); });
+  }
+
+  // Layer 2 — attention
+  if (li >= 2) {
+    const count = li === 2 ? Math.ceil(lp * ATTN.length) : ATTN.length;
+    ATTN.forEach((a,i) => {
+      if (i < count) {
+        document.getElementById("ar-"+i)?.classList.add("lit");
+        const fill = document.getElementById("af-"+i);
+        if (fill) fill.style.width = (a.w * 100) + "%";
+        const wl = document.getElementById("aw-"+i);
+        if (wl) wl.textContent = a.w.toFixed(2);
+      }
+    });
+  }
+
+  // Layer 3 — decode
+  if (li >= 3) {
+    PROBS.forEach((p,i) => {
+      const delay = i * 0.15;
+      const show  = li > 3 || lp > delay;
+      if (show) {
+        const f = document.getElementById("pb-"+i);
+        if (f) f.style.width = p.pct + "%";
+      }
+    });
+    if (li > 3 || lp > 0.75)
+      document.getElementById("winner-badge").style.display = "block";
+  }
+
+  // Layer 4 — output
+  if (li >= 4) {
+    const count = Math.ceil(lp * OUTPUT.length);
+    OUTPUT.forEach((_,i) => {
+      if (i < count) document.getElementById("ow-"+i)?.classList.add("lit");
+    });
+    if (lp > 0.9) document.getElementById("output-footer").style.display = "block";
+  }
+
+  // Done
+  if (total >= 1) {
+    OUTPUT.forEach((_,i) => document.getElementById("ow-"+i)?.classList.add("lit"));
+    document.getElementById("final-callout").style.display = "block";
+    document.getElementById("output-footer").style.display = "block";
+    document.getElementById("btn-area").innerHTML =
+      `<button class="btn-reset" onclick="location.reload()">↩ Reset</button>`;
+    running = false;
+    return;
+  }
+
+  raf = requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
